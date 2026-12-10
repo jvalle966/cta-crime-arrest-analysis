@@ -171,6 +171,15 @@ cta_crimes_clean <- cta_crimes_clean %>%
 dim(cta_crimes_clean)
 glimpse(cta_crimes_clean)
 
+# Recode invalid community area values as missing
+cta_crimes_clean <- cta_crimes_clean %>%
+  mutate(
+    community_area = na_if(community_area, "0")
+  )
+
+# Verify community area correction
+sum(is.na(cta_crimes_clean$community_area))
+n_distinct(cta_crimes_clean$community_area, na.rm = TRUE)
 
 # Final missing value assessment
 final_missing <- cta_crimes_clean %>%

@@ -3,43 +3,26 @@
 
 ## Project Overview
 
-This project examines geographic, temporal, and incident characteristics associated with arrest outcomes for reported CTA-related crimes in Chicago.
-
-This analysis is being conducted as part of the PA 446 final project at the University of Illinois Chicago.
-
-## Research Questions
-
-- How do arrest rates for CTA-related crimes vary across geographic areas, transit locations, and crime categories?
-- To what extent can geographic, temporal, and incident characteristics predict whether a reported CTA-related crime results in a recorded arrest?
+This project examines geographic, temporal, and incident characteristics associated with arrest outcomes on the Chicago Transit Authority
+transit system between 2021 and 2025. Exploratory analysis and decision tree classification are used to examine these characteristics relate
+to reported arrest outcomes.
 
 ## Data Source
-
 - Chicago Police Department: Crimes — 2001 to Present
-- Provider: Chicago Data Portal
+- Main Source: Chicago Data Portal
 - Acquisition method: API
-- Proposed study period: 2021–2025
-
-## Project Structure
-
-- `data/raw/` — Original data
-- `data/cleaned/` — Processed data
-- `scripts/` — R scripts
-- `reports/` — Analytical report and reflection memo
-- `docs/` — Published project website
+- Study period: 2021–2025
 
 ## Reproducibility
+Clone the GitHub repository and open the RStudio project file. Run the following scripts 
+from the script/ folder in order:
 
-The scripts are intended to be executed in the following order:
+- 01_data_acquisition.R
+- 02_data_cleaning.R
+- 03_exploratory_analysis.R
+- 04_machine_learning.R
 
-1. `01_data_acquisition.R`
-2. `02_data_cleaning.R`
-3. `03_exploratory_analysis.R`
-4. `04_machine_learning.R`
+After running the scripts, render the Quarto website by running quarto::quarto_render() in the R console.
 
 ## AI Disclosure
-
-ChatGPT was used to assist with project organization and design.
-
-## Project Status
-
-In progress.
+ChatGPT was used to assist with project organization and writing revisions.

@@ -1,0 +1,32 @@
+---
+title: "Predicting Arrest Outcomes on the CTA Transit System"
+author: "Justin Valle"
+format: html
+editor: source
+---
+
+## Project Overview
+
+This project examines recorded arrest outcomes for reported crimes on the Chicago Transit Authority (CTA) transit systems between 2021 and 2025.
+
+Using publicly available crime data from the Chicago Police Department, this project explores how crime characteristics, transit locations, and geographic factors relate to recorded arrest outcomes.
+
+The analysis uses exploratory data analysis and decision tree classification to identify patterns and evaluate the predictability of arrest outcome.
+
+## Explore the Analysis
+
+[View the full analytically report](reports/cta_arrest_analysis.qmd)
+
+## Project Information
+
+- Course: PA 446
+
+- Institution: University of Illinois Chicago
+
+- Semester: Fall 2026
+
+## Resources
+
+- [GitHub Repository](http://github.com/jvalle966/cta-arrest-outcomes)
+
+- [Chicago Crime Data](https://data.cityofchicago.org/d/ijzp-q8t2)

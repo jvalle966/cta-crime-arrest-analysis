@@ -1,0 +1,18 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "CTA Arrest Outcomes"
+  navbar:
+    left:
+      - href: index.qmd
+        text: Home
+      - href: reports/cta_arrest_analysis.qmd
+        text: Analysis
+
+format:
+  html:
+    theme: flatly
+    toc: true
+    anchor-sections: false

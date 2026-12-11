@@ -1,0 +1,311 @@
+---
+title: "Predicting Arrest Outcomes on the CTA Transit System"
+author: "Justin Valle"
+date: "December 11, 2026"
+format:
+  html:
+    embed-resources: true
+    anchor-sections: false
+execute:
+  message: false
+---
+
+# Introduction
+
+Chicago, Illinois is home to the second largest transit system in the country, connecting residents to employment, education, and essential services. Safety has been at the forefront of conversations surrounding the Chicago Transit Authority's transit system, with the federal government threatening to withhold federal funding from the agency if changes had not been made. Understanding patterns in crime and arrest outcomes ties directly to concerns around safety as it can help inform safety strategies and provide insights into how reported incidents are addressed. That said, arrest outcomes may vary due to additional factors including crime type, location, and other characteristics.
+
+# Purpose & Data Acquisition
+
+The purpose of this analysis is to identify patterns in recorded arrest outcomes and evaluate how effectively incident characteristics can predict whether an arrest is recorded. Data on reported CTA-related crimes between 2021 and 2025 were retrieved using the Chicago Data Portal's API. Prior to cleaning, the dataset contained 20,045 observations and 22 variables. The data were analyzed through exploratory data analysis and decision tree modeling.
+
+# Research Question
+
+Which incident characteristics are most predictive of recorded arrest outcomes for reported crimes on the CTA system between 2021 and 2025?
+
+# Data Cleaning
+
+During the data cleaning process, a total of 894 observations were excluded because their location descriptions did not clearly identify a specific transit environment. The location specifications for this analysis included only five categorized transit locations: buses, bus stops, trains, rail platforms, rail stations.
+
+Additional variables, including month, day of the week, and time of day, were created to capture temporal characteristics and serve as potential predictors. A binary outcome variable named `arrest_binary` was also created to distinguish between incidents with a recorded arrest (1) and those without a recorded arrest (0).
+
+After the data cleaning process, the final dataset contained 19,151 observations and 29 variables.
+
+```{r}
+library(tidyverse)
+library(rpart)
+cta_crimes <- readRDS("../data/cleaned/cta_crimes_clean.rds")
+
+dim(cta_crimes)
+```
+
+# Data Quality and Geographic Representativeness
+
+During the cleaning process, 26 observations were identified as having invalid community area values. These values were converted to missing values rather than removing the observations entirely, allowing the records to remain available for other analyses.
+
+All 77 Chicago community areas were represented in the cleaned dataset. However, reported crimes were not evenly distributed across these areas. Community Area 32 (the Loop) accounted for approximately 19.5% of observations with valid community area information.
+
+This geographic concentration may reflect differences in transit activity, ridership, crime reporting, and policing practices. Therefore, the distribution of reported crimes should not be interpreted as a direct measure of neighborhood or transit safety.
+
+# Exploratory Data Analysis
+
+## Overall Arrest Outcomes
+
+of the 19,151 reported CTA-related crimes, 23.7% had a recorded arrest, while 76.27% did not. This imbalance is important when evaluating predictive performance, as a model may achieve relatively high accuracy simply by predicting the more common outcome.
+
+```{r}
+cta_crimes %>%
+  count(arrest_binary) %>%
+  mutate(percentage = n / sum(n) * 100)
+```
+
+## Arrest Outcomes by Transit Location
+
+Recorded arrest rates varied considerably across transit locations. Rail platforms and stations had the highest arrest rates at 43.72% and 38.20%, respectively. Buses had the lowest arrest rate at 13.85%, suggesting that the physical environment of an incident may be associated with its arrest outcome.
+
+![Arrest rates by transit location](../figures/arrest_rate_by_location.png)
+
+## Arrest Outcomes by Transit Mode
+
+Reported crimes associated with rail service had a recorded arrest rate of 27.78%, compared to 15.02% for bus service. These differences may reflect variations in crime types and policing practices.
+
+![Arrest rates by transit mode](../figures/arrest_rate_by_mode.png)
+
+## Arrest Outcomes by Crime Type
+
+Arrest rates varied substantially across crime categories. Interference with a public officer, weapons violations, and narcotics offenses had recorded arrest rates exceeding 90%, while theft had an arrest rate of approximately 2%. These differences suggest that crime type may be an important predictor of arrest outcomes.
+
+For visualization purposes, only crime categories with at least 100 reported incidents were included in the chart. This restriction was not applied to the machine learning analysis.
+
+![Arrest rates by crime type](../figures/arrest_rate_by_crime.png)
+
+## Arrest Outcomes Over Time
+
+The recorded arrest rate increased from 16.74% in 2021 to a peak of 29.97% in 2023. Although the rate declined in 2024, it remained above 2021 levels through 2025.
+
+![Annual arrest rates, 2021–2025](../figures/arrest_rate_by_year.png)
+
+# Machine Learning Analysis
+
+## Methodology
+
+Decision tree classification was used to evaluate which incident characteristics were most predictive of recorded arrest outcomes. The binary variable arrest_binary served as the dependent variable, with 1 representing a recorded arrest and 0 representing no recorded arrest.
+
+Prior to modeling, 26 observations with missing community area information were excluded, leaving 19,125 observations. The dataset was randomly divided into an 80% training dataset containing 15,300 observations and a 20% testing dataset containing 3,825 observations.
+
+Two decision tree models were developed. Model 1 included transit location, community area, time of day, day of week, and year. Model 2 included all of these predictors with the addition of crime type.
+
+Both models were developed using a maximum tree depth of four and a complexity parameter of .01 with training and testing accuracy compared to assess potential overfitting.
+
+```{r}
+ml_data <- cta_crimes %>%
+  select(
+    arrest_binary,
+    transit_location,
+    community_area,
+    time_of_day,
+    day_of_week,
+    year,
+    primary_type
+  ) %>%
+  mutate(
+    arrest_binary = factor(arrest_binary),
+    time_of_day = factor(time_of_day),
+    day_of_week = factor(day_of_week, ordered = FALSE)
+  ) %>%
+  filter(!is.na(community_area)) %>%
+  droplevels()
+
+set.seed(123)
+
+train_index <- sample(
+  1:nrow(ml_data),
+  size = 0.8 * nrow(ml_data)
+)
+
+train_data <- ml_data[train_index, ]
+test_data <- ml_data[-train_index, ]
+```
+
+## Model 1
+
+### Model Training:
+
+```{r}
+model1 <- rpart(
+  arrest_binary ~ transit_location + community_area +
+    time_of_day + day_of_week + year,
+  data = train_data,
+  method = "class",
+  control = rpart.control(maxdepth = 4, cp = 0.01)
+)
+```
+
+### Predictions and Confusion Matrix
+
+```{r}
+model1_predictions <- predict(
+  model1,
+  newdata = test_data,
+  type = "class"
+)
+
+model1_cm <- table(
+  Actual = test_data$arrest_binary,
+  Predicted = model1_predictions
+)
+
+model1_cm
+```
+
+### Performance Evaluation
+
+```{r}
+model1_accuracy <- sum(diag(model1_cm)) / sum(model1_cm)
+
+model1_sensitivity <- model1_cm[2, 2] / sum(model1_cm[2, ])
+
+model1_specificity <- model1_cm[1, 1] / sum(model1_cm[1, ])
+
+model1_train_predictions <- predict(
+  model1,
+  newdata = train_data,
+  type = "class"
+)
+
+model1_train_accuracy <- mean(
+  model1_train_predictions == train_data$arrest_binary
+)
+```
+
+![Model 1 decision tree](../figures/decision_tree_model1.png)
+
+## Model 2
+
+### Model Training:
+
+```{r}
+model2 <- rpart(
+  arrest_binary ~ transit_location + community_area +
+    time_of_day + day_of_week + year + primary_type,
+  data = train_data,
+  method = "class",
+  control = rpart.control(maxdepth = 4, cp = 0.01)
+)
+```
+
+### Predictions and Confusion Matrix
+
+```{r}
+model2_predictions <- predict(
+  model2,
+  newdata = test_data,
+  type = "class"
+)
+
+model2_cm <- table(
+  Actual = test_data$arrest_binary,
+  Predicted = model2_predictions
+)
+
+model2_cm
+```
+
+### Performance Evaluation
+
+```{r}
+model2_accuracy <- sum(diag(model2_cm)) / sum(model2_cm)
+
+model2_sensitivity <- model2_cm[2, 2] / sum(model2_cm[2, ])
+
+model2_specificity <- model2_cm[1, 1] / sum(model2_cm[1, ])
+
+model2_train_predictions <- predict(
+  model2,
+  newdata = train_data,
+  type = "class"
+)
+
+model2_train_accuracy <- mean(
+  model2_train_predictions == train_data$arrest_binary
+)
+```
+
+![Model 2 decision tree](../figures/decision_tree_model2.png)
+
+## Model Comparison
+
+Transit location was identified as the first splitting variable in Model 1, with community area and year providing additional predictive value. However, the model was considerably more effective at identifying incidents without recorded arrests than those with recorded arrests.
+
+Model 2 demonstrated stronger predictive performance across all three evaluation metrics. The addition of crime type increased testing accuracy by 7.11 percentage points and more than doubled sensitivity. Despite these improvements, the model continued to struggle with correctly identifying incidents with recorded arrests.
+
+Both models demonstrated relatively small differences between training and testing accuracy, with differences of approximately 0.20 and 1.01 percentage points, respectively, suggesting limited evidence of overfitting. Based on its overall performance, Model 2 is recommended as the stronger predictive model.
+
+```{r}
+model_comparison <- tibble(
+  model = c("Model 1", "Model 2"),
+  training_accuracy = c(model1_train_accuracy, model2_train_accuracy),
+  testing_accuracy = c(model1_accuracy, model2_accuracy),
+  sensitivity = c(model1_sensitivity, model2_sensitivity),
+  specificity = c(model1_specificity, model2_specificity)
+)
+
+model_comparison %>%
+  mutate(across(where(is.numeric), ~ round(.x * 100, 2))) %>%
+  knitr::kable(
+    col.names = c(
+      "Model",
+      "Training Accuracy (%)",
+      "Testing Accuracy (%)",
+      "Sensitivity (%)",
+      "Specificity (%)"
+    )
+  )
+```
+
+## Decision Tree Interpretation
+
+The first split in Model 2 was based on crime type, indicating that it was the strongest initial predictor of recorded arrest outcomes. The notable patterns identified by the decision tree included incidents involving offenses such as theft, battery, robbery, and assault belonged to a group with a recorded arrest rate of approximately 13%. Additionally, incidents involving offenses such as narcotics, weapons violations, and interference with an officer belonged to a group with a recorded arrest rate of approximately 94%. For certain other crime types, community area further distinguished between groups with recorded arrest rates of approximately 35% and 79%.
+
+These findings suggest that while geographic characteristics contribute to predicting arrest outcomes, the nature of the reported crime plays more of a prominent role within the model.
+
+## Classification Errors and Civic Implications
+
+Model 2 produced 78 false positives and 476 false negatives. False positives occurred when the model predicted an arrest for an incident without a recorded arrest, while false negatives occurred when the model predicted no arrest for an incident with a recorded arrest.
+
+From a public administration perspective, these errors highlight the limitations of using predictive models to inform public safety decisions. Relying too heavily on these predictions could lead to inaccurate expectations about arrest outcomes and potentially misinform resource allocation decisions.Ethical Considerations and Limitations
+
+## Data and Reporting Bias
+
+This analysis relies on crime data reported and recorded by the Chicago Police Department. As a result, the dataset does not capture all crimes that occur throughout the CTA system. Differences in reporting behavior, police presence, and enforcement practices may influence which incidents are documented and whether an arrest is recorded.
+
+Additionally, certain crime types, such as narcotics and weapons violations, may be more likely to be discovered through direct police encounters. This may partially explain the higher recorded arrest rates associated with these offenses.
+
+## Geographic Representation and Equity
+
+Given the uneven geographic distribution of reported incidents, it is important to consider how historical differences in policing and enforcement may influence model predictions. Because community area was identified as a predictive characteristic, using these predictions to guide future enforcement decisions could potentially reinforce existing geographic disparities.
+
+## Responsible Use of Findings
+
+The findings should be presented to policymakers as an analysis of historical arrest patterns rather than an assessment of policing effectiveness or neighborhood safety. A higher arrest rate does not necessarily indicate a safer transit environment, just as a lower arrest rate does not necessarily indicate ineffective policing.
+
+While the decision tree provides insight into the characteristics associated with recorded arrest outcomes, it does not establish causal relationships. Additionally, the analysis does not account for differences in ridership, transit exposure, or police staffing.
+
+Any policy decisions informed by this analysis should incorporate additional data, community perspectives, and professional judgment. The model should not be used independently to determine enforcement priorities or predict individual arrest outcomes.
+
+# Conclusion
+
+This analysis examined which incident characteristics were most predictive of recorded arrest outcomes for reported CTA-related crimes between 2021 and 2025. Exploratory data analysis revealed considerable differences in arrest rates across transit locations, transportation modes, crime types, and years.
+
+The decision tree analysis identified crime type as the strongest initial predictor of recorded arrest outcomes in the better-performing model, with community area providing additional predictive value. Incorporating crime type increased testing accuracy from 78.41% to 85.52%, demonstrating its importance in predicting recorded arrest outcomes. However, the model remained considerably more effective at identifying incidents without recorded arrests than those with recorded arrests.
+
+From a public administration perspective, these findings provide insight into how recorded arrest outcomes vary across incident characteristics within the CTA system. Understanding these patterns may support further investigation into transit safety, enforcement practices, and resource allocation. However, the limitations of the data and predictive models must be considered when translating these findings into policy decisions.
+
+# Data Source and Reproducibility
+
+**Data Source:** City of Chicago Data Portal — Crimes: 2001 to Present.
+
+[Access the original dataset](https://data.cityofchicago.org/d/ijzp-q8t2)
+
+All data acquisition, cleaning, exploratory analysis, and machine learning procedures were conducted in R. The scripts, data, visualizations, and documentation associated with this project are available in the project's GitHub repository.
+
+[View the GitHub repository](https://github.com/jvalle966/cta-arrest-outcomes)
